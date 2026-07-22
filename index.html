@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cardboard VR — Prototipo</title>
+<style>
+  :root{
+    --bg:#161009;
+    --cardboard:#c9a876;
+    --cardboard-dark:#8a6f4d;
+    --ink:#f3ead9;
+    --teal:#5fe3c4;
+    --orange:#ff7a4d;
+    --line: rgba(243,234,217,0.16);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{margin:0; height:100%; background:#000; overflow:hidden; font-family:'Space Grotesk', system-ui, sans-serif; color:var(--ink);}
+  body{-webkit-user-select:none; user-select:none;}
+
+  #landing{
+    position:fixed; inset:0; z-index:50;
+    background:
+      radial-gradient(circle at 50% -10%, rgba(95,227,196,0.10), transparent 55%),
+      repeating-linear-gradient(135deg, rgba(255,255,255,0.02) 0 2px, transparent 2px 26px),
+      var(--bg);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:32px 24px; text-align:center;
+  }
+  .flap{
+    width:84px; height:84px; margin-bottom:22px; position:relative;
+  }
+  .flap svg{width:100%; height:100%; display:block;}
+  .eyebrow{
+    letter-spacing:.22em; text-transform:uppercase; font-size:11px; color:var(--cardboard);
+    border:1px solid var(--line); border-radius:999px; padding:6px 14px; margin-bottom:18px;
+    font-family:'Space Grotesk', sans-serif;
+  }
+  h1{
+    font-size:clamp(28px,7vw,42px); line-height:1.05; margin:0 0 10px; font-weight:700; letter-spacing:-0.01em;
+  }
+  h1 span{color:var(--teal);}
+  p.sub{max-width:420px; color:rgba(243,234,217,0.7); font-size:15px; line-height:1.5; margin:0 0 28px;}
+  .steps{
+    display:flex; flex-direction:column; gap:10px; width:100%; max-width:380px; margin-bottom:28px;
+    text-align:left;
+  }
+  .step{
+    display:flex; gap:12px; align-items:flex-start; font-size:13.5px; color:rgba(243,234,217,0.85);
+    border-left:2px solid var(--cardboard-dark); padding-left:12px;
+  }
+  .step b{color:var(--ink); display:block; font-size:13.5px;}
+  .step small{color:rgba(243,234,217,0.55);}
+  button#start{
+    background:var(--teal); color:#0c1a16; border:none; border-radius:14px;
+    font-family:inherit; font-weight:700; font-size:16px; padding:16px 38px;
+    cursor:pointer; box-shadow:0 10px 30px rgba(95,227,196,0.25);
+  }
+  button#start:active{transform:scale(0.97);}
+  #err{
+    margin-top:16px; font-size:13px; color:var(--orange); max-width:340px; display:none;
+  }
+  .divider{width:100%; max-width:380px; height:1px; background:var(--line); margin:22px 0;}
+  .settings{width:100%; max-width:380px; text-align:left;}
+  .settings label{display:flex; justify-content:space-between; font-size:12px; color:rgba(243,234,217,0.7); margin-bottom:2px;}
+  .settings input[type=range]{width:100%; accent-color:var(--teal); margin-bottom:14px;}
+
+  #rotate-warning{
+    position:fixed; inset:0; z-index:60; background:var(--bg); display:none;
+    align-items:center; justify-content:center; flex-direction:column; gap:14px; text-align:center; padding:24px;
+  }
+  #rotate-warning.show{display:flex;}
+  #rotate-warning p{max-width:280px; color:rgba(243,234,217,0.75); font-size:14px;}
+
+  #stage{position:fixed; inset:0; z-index:10; display:none;}
+  #stage.show{display:block;}
+  canvas#scene{position:absolute; inset:0; width:100%; height:100%; display:block; background:#000;}
+  canvas#overlay{position:absolute; inset:0; width:100%; height:100%; pointer-events:none;}
+  .divider-line{
+    position:absolute; top:0; bottom:0; left:50%; width:1px; background:rgba(255,255,255,0.08); z-index:11;
+  }
+  #hud{
+    position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:20;
+    font-size:11px; color:rgba(243,234,217,0.55); letter-spacing:.05em; pointer-events:none;
+    text-align:center;
+  }
+  #exit{
+    position:absolute; top:10px; right:14px; z-index:21; background:rgba(0,0,0,0.4); color:var(--ink);
+    border:1px solid var(--line); border-radius:8px; font-size:11px; padding:6px 10px; font-family:inherit;
+  }
+  #hint{
+    position:absolute; bottom:14px; left:50%; transform:translateX(-50%); z-index:20;
+    font-size:12px; color:rgba(243,234,217,0.6); text-align:center; pointer-events:none; max-width:90%;
+  }
+</style>
+</head>
+<body>
+
+  <div id="landing">
+    <div class="flap">
+      <svg viewBox="0 0 100 100" fill="none">
+        <rect x="4" y="4" width="92" height="92" rx="10" fill="var(--cardboard)" opacity="0.15"/>
+        <rect x="4" y="4" width="92" height="92" rx="10" stroke="var(--cardboard)" stroke-width="2"/>
+        <path d="M4 40 L50 4 L96 40" stroke="var(--cardboard)" stroke-width="2" fill="rgba(201,168,118,0.25)"/>
+        <circle cx="34" cy="62" r="13" fill="none" stroke="var(--teal)" stroke-width="2.5"/>
+        <circle cx="66" cy="62" r="13" fill="none" stroke="var(--teal)" stroke-width="2.5"/>
+        <circle cx="34" cy="62" r="4" fill="var(--teal)"/>
+        <circle cx="66" cy="62" r="4" fill="var(--teal)"/>
+      </svg>
+    </div>
+    <div class="eyebrow">Cardboard casero · prototipo web</div>
+    <h1>Tu visor,<br><span>con manos</span> incluidas</h1>
+    <p class="sub">Corre en el navegador de tu celular. Usa el giroscopio para la cabeza y la cámara trasera (por el agujero del cartón) para detectar tus manos.</p>
+
+    <div class="steps">
+      <div class="step"><b>1. Permisos</b><small>Sensores de movimiento y cámara trasera.</small></div>
+      <div class="step"><b>2. Modo horizontal</b><small>Gira el celular antes de meterlo al visor.</small></div>
+      <div class="step"><b>3. Pellizca para interactuar</b><small>Junta el pulgar y el índice frente a la cámara.</small></div>
+    </div>
+
+    <button id="start">Iniciar</button>
+    <div id="err"></div>
+
+    <div class="divider"></div>
+    <div class="settings">
+      <label>Separación entre lentes (mm) <span id="ipdVal">64</span></label>
+      <input id="ipd" type="range" min="50" max="75" value="64">
+      <label>Campo de visión <span id="fovVal">90°</span></label>
+      <input id="fov" type="range" min="60" max="100" value="90">
+    </div>
+  </div>
+
+  <div id="rotate-warning">
+    <div class="flap"><svg viewBox="0 0 100 100"><rect x="20" y="10" width="60" height="80" rx="8" fill="none" stroke="var(--cardboard)" stroke-width="3"/></svg></div>
+    <p>Gira tu celular a modo horizontal para entrar al visor.</p>
+  </div>
+
+  <div id="stage">
+    <canvas id="scene"></canvas>
+    <canvas id="overlay"></canvas>
+    <div class="divider-line"></div>
+    <div id="hud">buscando manos…</div>
+    <button id="exit">Salir</button>
+    <div id="hint">Pellizca (pulgar + índice) sobre un cubo para seleccionarlo</div>
+  </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script>
+(function(){
+  "use strict";
+
+  // ---------- DOM ----------
+  const landing = document.getElementById('landing');
+  const stage = document.getElementById('stage');
+  const startBtn = document.getElementById('start');
+  const exitBtn = document.getElementById('exit');
+  const errBox = document.getElementById('err');
+  const rotateWarning = document.getElementById('rotate-warning');
+  const hud = document.getElementById('hud');
+  const ipdInput = document.getElementById('ipd');
+  const fovInput = document.getElementById('fov');
+  const ipdVal = document.getElementById('ipdVal');
+  const fovVal = document.getElementById('fovVal');
+
+  let IPD = 0.064;   // meters
+  let FOV = 90;
+
+  ipdInput.addEventListener('input', () => { ipdVal.textContent = ipdInput.value; IPD = ipdInput.value/1000; });
+  fovInput.addEventListener('input', () => { fovVal.textContent = fovInput.value + '°'; FOV = parseFloat(fovInput.value); if(cameraL){cameraL.fov=FOV; cameraR.fov=FOV; cameraL.updateProjectionMatrix(); cameraR.updateProjectionMatrix();} });
+
+  function showError(msg){ errBox.textContent = msg; errBox.style.display = 'block'; }
+
+  function checkOrientation(){
+    const isPortrait = window.innerHeight > window.innerWidth;
+    rotateWarning.classList.toggle('show', isPortrait && stage.classList.contains('show'));
+  }
+  window.addEventListener('resize', checkOrientation);
+  window.addEventListener('orientationchange', checkOrientation);
+
+  // ---------- THREE.JS SCENE ----------
+  const canvas = document.getElementById('scene');
+  const overlay = document.getElementById('overlay');
+  const octx = overlay.getContext('2d');
+
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x05070a);
+  scene.fog = new THREE.Fog(0x05070a, 4, 16);
+
+  // Room: floor grid + a few floating objects to interact with
+  const grid = new THREE.GridHelper(20, 20, 0x2a3a3a, 0x151f1f);
+  grid.position.y = -1.4;
+  scene.add(grid);
+
+  const ambient = new THREE.AmbientLight(0x8899aa, 0.6);
+  scene.add(ambient);
+  const point = new THREE.PointLight(0x5fe3c4, 1.2, 20);
+  point.position.set(0,2,0);
+  scene.add(point);
+
+  const targets = [];
+  const colorsBase = [0xff7a4d, 0x5fe3c4, 0xc9a876, 0x8a7cff];
+  for(let i=0;i<8;i++){
+    const geo = Math.random() > 0.5
+      ? new THREE.BoxGeometry(0.35,0.35,0.35)
+      : new THREE.SphereGeometry(0.22, 20, 20);
+    const baseColor = colorsBase[i % colorsBase.length];
+    const mat = new THREE.MeshStandardMaterial({color: baseColor, roughness:0.4, metalness:0.1, emissive:0x000000});
+    const mesh = new THREE.Mesh(geo, mat);
+    const angle = (i/8) * Math.PI * 2;
+    const radius = 1.6 + Math.random()*0.8;
+    mesh.position.set(Math.cos(angle)*radius, (Math.random()-0.3)*1.2, Math.sin(angle)*radius - 1.5);
+    mesh.userData.baseColor = baseColor;
+    mesh.userData.floatOffset = Math.random()*Math.PI*2;
+    scene.add(mesh);
+    targets.push(mesh);
+  }
+
+  // Head rig: cameras attached to a rig object whose quaternion follows the device orientation
+  const rig = new THREE.Object3D();
+  rig.position.set(0,0,0.5);
+  scene.add(rig);
+
+  const cameraL = new THREE.PerspectiveCamera(FOV, 1, 0.05, 1000);
+  const cameraR = new THREE.PerspectiveCamera(FOV, 1, 0.05, 1000);
+  rig.add(cameraL);
+  rig.add(cameraR);
+
+  function layoutCameras(){
+    cameraL.position.set(-IPD/2, 0, 0);
+    cameraR.position.set(IPD/2, 0, 0);
+  }
+  layoutCameras();
+
+  function onResize(){
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    overlay.width = w; overlay.height = h;
+    const halfAspect = (w/2) / h;
+    cameraL.aspect = halfAspect; cameraR.aspect = halfAspect;
+    cameraL.updateProjectionMatrix(); cameraR.updateProjectionMatrix();
+    checkOrientation();
+  }
+  window.addEventListener('resize', onResize);
+
+  // ---------- DEVICE ORIENTATION -> RIG ROTATION ----------
+  // Standard conversion (same approach as three.js DeviceOrientationControls)
+  const zee = new THREE.Vector3(0,0,1);
+  const euler = new THREE.Euler();
+  const q0 = new THREE.Quaternion();
+  const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -PI/2 around X
+
+  let screenOrientAngle = 0;
+  function updateScreenAngle(){
+    screenOrientAngle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  }
+  window.addEventListener('orientationchange', updateScreenAngle);
+  updateScreenAngle();
+
+  function setRigFromDeviceOrientation(alpha, beta, gamma){
+    euler.set(THREE.Math.degToRad(beta), THREE.Math.degToRad(alpha), -THREE.Math.degToRad(gamma), 'YXZ');
+    rig.quaternion.setFromEuler(euler);
+    rig.quaternion.multiply(q1);
+    rig.quaternion.multiply(q0.setFromAxisAngle(zee, -THREE.Math.degToRad(screenOrientAngle)));
+  }
+
+  let orientationActive = false;
+  function handleOrientation(e){
+    if(e.alpha === null) return;
+    orientationActive = true;
+    setRigFromDeviceOrientation(e.alpha, e.beta, e.gamma);
+  }
+
+  async function requestOrientationPermission(){
+    if(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      const res = await DeviceOrientationEvent.requestPermission();
+      if(res !== 'granted') throw new Error('Permiso de sensores de movimiento denegado.');
+    }
+    window.addEventListener('deviceorientation', handleOrientation, true);
+  }
+
+  // ---------- HAND TRACKING (MediaPipe Hands via rear camera) ----------
+  const video = document.createElement('video');
+  video.setAttribute('playsinline', '');
+  video.muted = true;
+
+  let hands, mpCamera;
+  let lastPinch = false;
+  let selected = null;
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+
+  function dist2D(a, b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+
+  function onHandResults(results){
+    octx.clearRect(0,0,overlay.width, overlay.height);
+    const w = overlay.width, h = overlay.height;
+
+    if(!results.multiHandLandmarks || results.multiHandLandmarks.length === 0){
+      hud.textContent = 'buscando manos…';
+      return;
+    }
+    const lm = results.multiHandLandmarks[0];
+    const thumb = lm[4], index = lm[8];
+    const pinchDist = dist2D(thumb, index);
+    const isPinch = pinchDist < 0.06;
+    hud.textContent = isPinch ? 'mano detectada · pellizco' : 'mano detectada';
+
+    // normalized position (mirror x because rear camera feed is not mirrored like selfie cams,
+    // but landmark coords come from the raw frame, which matches what's physically in front of you)
+    const nx = index.x; // 0..1 across the camera frame
+    const ny = index.y;
+
+    // draw the cursor dot on BOTH eye viewports (left half + right half)
+    [0,1].forEach(side => {
+      const cx = (side===0 ? nx*0.5 : 0.5 + nx*0.5) * w;
+      const cy = ny * h;
+      octx.beginPath();
+      octx.arc(cx, cy, isPinch ? 14 : 9, 0, Math.PI*2);
+      octx.fillStyle = isPinch ? 'rgba(255,122,77,0.85)' : 'rgba(95,227,196,0.75)';
+      octx.fill();
+      octx.lineWidth = 2;
+      octx.strokeStyle = 'rgba(255,255,255,0.6)';
+      octx.stroke();
+    });
+
+    // raycast from the LEFT eye using the hand's normalized position to find/select objects
+    ndc.set(nx*2-1, -(ny*2-1));
+    raycaster.setFromCamera(ndc, cameraL);
+    const hits = raycaster.intersectObjects(targets);
+
+    if(hits.length > 0){
+      const obj = hits[0].object;
+      obj.material.emissive.setHex(0x222222);
+      if(isPinch && !lastPinch){
+        if(selected && selected !== obj) selected.material.color.setHex(selected.userData.baseColor);
+        selected = obj;
+        obj.material.color.setHex(0x5fe3c4);
+      }
+    }
+    lastPinch = isPinch;
+  }
+
+  async function startHandTracking(){
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+    hands.onResults(onHandResults);
+
+    mpCamera = new Camera(video, {
+      onFrame: async () => { await hands.send({image: video}); },
+      width: 640, height: 480
+    });
+    mpCamera.start();
+  }
+
+  // ---------- RENDER LOOP ----------
+  let clock = new THREE.Clock();
+  function animate(){
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+    targets.forEach(m => { m.position.y += Math.sin(t*1.5 + m.userData.floatOffset)*0.0006; m.rotation.y += 0.004; });
+
+    const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+    renderer.setScissorTest(true);
+
+    renderer.setViewport(0,0,w/2,h);
+    renderer.setScissor(0,0,w/2,h);
+    renderer.render(scene, cameraL);
+
+    renderer.setViewport(w/2,0,w/2,h);
+    renderer.setScissor(w/2,0,w/2,h);
+    renderer.render(scene, cameraR);
+  }
+
+  // ---------- START FLOW ----------
+  startBtn.addEventListener('click', async () => {
+    errBox.style.display = 'none';
+    try{
+      await requestOrientationPermission();
+      await startHandTracking();
+
+      if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(()=>{});
+      if(screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{});
+
+      landing.style.display = 'none';
+      stage.classList.add('show');
+      onResize();
+      checkOrientation();
+      animate();
+    }catch(err){
+      showError(err.message || 'No se pudo iniciar. Revisa los permisos de cámara y sensores.');
+    }
+  });
+
+  exitBtn.addEventListener('click', () => { location.reload(); });
+
+})();
+</script>
+</body>
+</html>
