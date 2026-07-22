@@ -92,6 +92,11 @@
     position:absolute; bottom:14px; left:50%; transform:translateX(-50%); z-index:20;
     font-size:12px; color:rgba(243,234,217,0.6); text-align:center; pointer-events:none; max-width:90%;
   }
+  #camPreview{
+    position:absolute; top:34px; right:14px; z-index:21; width:110px; height:82px;
+    border:1px solid var(--line); border-radius:8px; object-fit:cover; opacity:0.9;
+    background:#000; transform:scaleX(1);
+  }
 </style>
 </head>
 <body>
@@ -142,11 +147,11 @@
     <div id="hud">buscando manos…</div>
     <button id="exit">Salir</button>
     <div id="hint">Pellizca (pulgar + índice) sobre un cubo para seleccionarlo</div>
+    <video id="camPreview" autoplay playsinline muted></video>
   </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
 <script>
 (function(){
   "use strict";
@@ -284,11 +289,9 @@
   }
 
   // ---------- HAND TRACKING (MediaPipe Hands via rear camera) ----------
-  const video = document.createElement('video');
-  video.setAttribute('playsinline', '');
-  video.muted = true;
+  const video = document.getElementById('camPreview'); // visible debug preview, doubles as the source frame
 
-  let hands, mpCamera;
+  let hands, handLoopRunning = false;
   let lastPinch = false;
   let selected = null;
   const raycaster = new THREE.Raycaster();
@@ -346,8 +349,11 @@
   }
 
   async function startHandTracking(){
+    // Ask for the rear camera ONCE. This is the only getUserMedia call — MediaPipe's
+    // own Camera helper was making a second call with no facingMode, which silently
+    // took over with the front (selfie) camera and broke detection.
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
       audio: false
     });
     video.srcObject = stream;
@@ -357,11 +363,15 @@
     hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
     hands.onResults(onHandResults);
 
-    mpCamera = new Camera(video, {
-      onFrame: async () => { await hands.send({image: video}); },
-      width: 640, height: 480
-    });
-    mpCamera.start();
+    handLoopRunning = true;
+    async function frameLoop(){
+      if(!handLoopRunning) return;
+      if(video.readyState >= 2){
+        await hands.send({image: video});
+      }
+      requestAnimationFrame(frameLoop);
+    }
+    frameLoop();
   }
 
   // ---------- RENDER LOOP ----------
